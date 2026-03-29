@@ -1,0 +1,1916 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Forest Fire Detection System</title>
+  <!-- Bootstrap CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --primary-color: #dc2626;
+      --secondary-color: #3b82f6;
+      --success-color: #059669;
+      --warning-color: #f59e0b;
+      --dark-bg: #1e293b;
+      --card-bg: #ffffff;
+      --sidebar-bg: #f8fafc;
+      --border-color: #e2e8f0;
+      --text-primary: #1e293b;
+      --text-secondary: #64748b;
+      --theme-green: #E4F3D8;
+      --transition-speed: 0.3s;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+      background-color: #f1f5f9;
+      color: var(--text-primary);
+      transition: background-color 0.3s, color 0.3s;
+      overflow-x: hidden;
+    }
+    
+    #map {
+      height: 100%;
+      min-height: 500px;
+      border-radius: 16px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+      transition: all 0.3s ease;
+    }
+    
+    .map-container {
+      height: calc(100vh - 90px);
+      position: relative;
+      padding: 20px;
+    }
+    
+    .sidebar {
+      height: calc(100vh - 90px);
+      overflow-y: auto;
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border-color);
+      padding: 20px;
+      transition: background-color 0.3s, border-color 0.3s;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    }
+    
+    .card {
+      border-radius: 16px;
+      border: 1px solid var(--border-color);
+      background: var(--card-bg);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+      transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+      margin-bottom: 20px;
+      overflow: hidden;
+    }
+    
+    .card:hover {
+      transform: translateY(-4px) scale(1.01);
+      box-shadow: 0 12px 25px rgba(0,0,0,0.12);
+    }
+    
+    .card-header {
+      background: transparent;
+      border-bottom: 1px solid var(--border-color);
+      font-weight: 600;
+      padding: 16px 20px;
+    }
+    
+    .sensor-item {
+      transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+      cursor: pointer;
+      border-left: 4px solid #198754;
+      margin-bottom: 12px;
+      border-radius: 12px;
+      padding: 16px;
+      background: var(--card-bg);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+      position: relative;
+      overflow: hidden;
+    }
+    
+    .sensor-item::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+      transform: translateX(-100%);
+      transition: transform 0.6s ease;
+    }
+    
+    .sensor-item:hover::before {
+      transform: translateX(100%);
+    }
+    
+    .sensor-item:hover {
+      transform: translateX(5px);
+      box-shadow: 0 6px 15px rgba(0,0,0,0.15);
+    }
+    
+    .sensor-item.fire {
+      border-left-color: #dc3545;
+      background: linear-gradient(90deg, rgba(255,255,255,0.9) 0%, rgba(248,215,218,0.7) 100%);
+    }
+    
+    .sensor-item.smoke {
+      border-left-color: #ffc107;
+      background: linear-gradient(90deg, rgba(255,255,255,0.9) 0%, rgba(255,243,205,0.7) 100%);
+    }
+    
+    .sensor-item.disconnected {
+      border-left-color: #6c757d;
+      background: linear-gradient(90deg, rgba(255,255,255,0.9) 0%, rgba(248,249,250,0.7) 100%);
+      opacity: 0.8;
+    }
+    
+    .status-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 8px;
+      transition: all 0.3s ease;
+    }
+    
+    .status-ok { 
+      background: #198754; 
+      box-shadow: 0 0 8px rgba(25,135,84,0.4);
+    }
+    
+    .status-smoke { 
+      background: #ffc107; 
+      box-shadow: 0 0 8px rgba(255,193,7,0.4);
+    }
+    
+    .status-fire { 
+      background: #dc3545; 
+      box-shadow: 0 0 8px rgba(220,53,69,0.4);
+      animation: pulse 1.5s infinite;
+    }
+    
+    .status-disconnected { 
+      background: #6c757d; 
+      box-shadow: 0 0 8px rgba(108,117,125,0.4);
+    }
+    
+    @keyframes pulse {
+      0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7); }
+      70% { transform: scale(1.1); box-shadow: 0 0 0 10px rgba(220, 53, 69, 0); }
+      100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
+    }
+    
+    .mode-toggle {
+      background: var(--card-bg);
+      border-radius: 12px;
+      padding: 6px;
+      display: flex;
+      gap: 6px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      border: 1px solid var(--border-color);
+      transition: all 0.3s ease;
+    }
+    
+    .mode-toggle:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    }
+    
+    .mode-btn {
+      padding: 8px 16px;
+      border: 2px solid transparent;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+      font-weight: 500;
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: transparent;
+      color: var(--text-secondary);
+      position: relative;
+      overflow: hidden;
+    }
+    
+    .mode-btn::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(255, 255, 255, 0.1);
+      transform: translateX(-100%);
+      transition: transform 0.3s ease;
+    }
+    
+    .mode-btn:hover::before {
+      transform: translateX(0);
+    }
+    
+    .mode-btn.active {
+      border-color: #0d6efd;
+      background: #0d6efd;
+      color: white;
+      box-shadow: 0 4px 12px rgba(13,110,253,0.25);
+    }
+    
+    .mode-btn:not(.active):hover {
+      background: rgba(0,0,0,0.05);
+      transform: translateY(-2px);
+    }
+    
+    .notification {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 1050;
+      max-width: 380px;
+      animation: slideInRight 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+      border-radius: 12px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+      border: none;
+      backdrop-filter: blur(10px);
+    }
+    
+    @keyframes slideInRight {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    
+    .stats-card {
+      border: none;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+      border-radius: 16px;
+      overflow: hidden;
+      transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+    
+    .stats-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 8px 20px rgba(0,0,0,0.12);
+    }
+    
+    .stat-value {
+      font-size: 1.8rem;
+      font-weight: 700;
+      transition: all 0.3s ease;
+    }
+    
+    .stat-label {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    
+    .connection-status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.9rem;
+      padding: 8px 16px;
+      border-radius: 50px;
+      background: var(--card-bg);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      border: 1px solid var(--border-color);
+      transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+    
+    .connection-status:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    }
+    
+    .connection-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      transition: all 0.3s ease;
+    }
+    
+    .connected { 
+      background: #198754; 
+      box-shadow: 0 0 8px rgba(25,135,84,0.4);
+    }
+    
+    .disconnected { 
+      background: #dc3545; 
+      box-shadow: 0 0 8px rgba(220,53,69,0.4);
+    }
+    
+    .connecting { 
+      background: #ffc107; 
+      animation: pulse 1.5s infinite;
+      box-shadow: 0 0 8px rgba(255,193,7,0.4);
+    }
+    
+    .error { 
+      background: #dc3545; 
+      box-shadow: 0 0 8px rgba(220,53,69,0.4);
+    }
+    
+    .sensor-list-container {
+      max-height: 400px;
+      overflow-y: auto;
+      padding-right: 8px;
+    }
+    
+    .sensor-list-container::-webkit-scrollbar {
+      width: 6px;
+    }
+    
+    .sensor-list-container::-webkit-scrollbar-track {
+      background: rgba(0,0,0,0.05);
+      border-radius: 10px;
+    }
+    
+    .sensor-list-container::-webkit-scrollbar-thumb {
+      background: rgba(0,0,0,0.2);
+      border-radius: 10px;
+    }
+    
+    .location-info {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      padding: 8px 16px;
+      border-radius: 50px;
+      background: var(--card-bg);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      border: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+    
+    .location-info:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    }
+    
+    .system-alert {
+      border-left: 4px solid #dc3545;
+      background: linear-gradient(90deg, rgba(248,215,218,0.9) 0%, rgba(248,215,218,0.7) 100%);
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+      transition: all 0.3s ease;
+    }
+    
+    .system-alert:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 15px rgba(0,0,0,0.12);
+    }
+    
+    .navbar {
+      padding: 16px;
+      box-shadow: 0 2px 15px rgba(0,0,0,0.1);
+      background: var(--card-bg) !important;
+      border-bottom: 1px solid var(--border-color);
+      transition: all 0.3s ease;
+    }
+    
+    .navbar:hover {
+      box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+    }
+    
+    .navbar-brand {
+      font-weight: 700;
+      font-size: 1.4rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: all 0.3s ease;
+    }
+    
+    .navbar-brand:hover {
+      transform: scale(1.02);
+    }
+    
+    .btn {
+      border-radius: 10px;
+      font-weight: 500;
+      padding: 10px 16px;
+      transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      position: relative;
+      overflow: hidden;
+      border: none;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    
+    .btn::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(255, 255, 255, 0.1);
+      transform: translateX(-100%);
+      transition: transform 0.3s ease;
+    }
+    
+    .btn:hover::before {
+      transform: translateX(0);
+    }
+    
+    .btn:hover {
+      transform: translateY(-3px) scale(1.02);
+      box-shadow: 0 6px 15px rgba(0,0,0,0.15);
+    }
+    
+    .btn:active {
+      transform: translateY(-1px) scale(0.98);
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .btn:focus {
+      box-shadow: 0 0 0 0.25rem rgba(13,110,253,0.25);
+    }
+    
+    .btn-primary {
+      background: #0d6efd;
+      color: white;
+    }
+    
+    .btn-primary:hover {
+      background: #0b5ed7;
+      transform: translateY(-3px) scale(1.02);
+      box-shadow: 0 6px 15px rgba(13, 110, 253, 0.3);
+    }
+    
+    .btn-warning {
+      background: #ffc107;
+      color: #000;
+    }
+    
+    .btn-warning:hover {
+      background: #e6ae06;
+      transform: translateY(-3px) scale(1.02);
+      box-shadow: 0 6px 15px rgba(255, 193, 7, 0.3);
+    }
+    
+    .btn-outline-info {
+      color: #0dcaf0;
+      border: 1px solid #0dcaf0;
+      background: transparent;
+    }
+    
+    .btn-outline-info:hover {
+      background: #0dcaf0;
+      color: white;
+      transform: translateY(-3px) scale(1.02);
+      box-shadow: 0 6px 15px rgba(13, 202, 240, 0.3);
+    }
+    
+    .btn-outline-secondary {
+      color: #6c757d;
+      border: 1px solid #6c757d;
+      background: transparent;
+    }
+    
+    .btn-outline-secondary:hover {
+      background: #6c757d;
+      color: white;
+      transform: translateY(-3px) scale(1.02);
+      box-shadow: 0 6px 15px rgba(108, 117, 125, 0.3);
+    }
+    
+    .btn-outline-success {
+      color: #198754;
+      border: 1px solid #198754;
+      background: transparent;
+    }
+    
+    .btn-outline-success:hover {
+      background: #198754;
+      color: white;
+      transform: translateY(-3px) scale(1.02);
+      box-shadow: 0 6px 15px rgba(25, 135, 84, 0.3);
+    }
+    
+    .btn-danger {
+      background: #dc3545;
+      color: white;
+    }
+    
+    .btn-danger:hover {
+      background: #bb2d3b;
+      transform: translateY(-3px) scale(1.02);
+      box-shadow: 0 6px 15px rgba(220, 53, 69, 0.3);
+    }
+    
+    .btn-outline-primary {
+      color: #0d6efd;
+      border: 1px solid #0d6efd;
+      background: transparent;
+    }
+    
+    .btn-outline-primary:hover {
+      background: #0d6efd;
+      color: white;
+      transform: translateY(-3px) scale(1.02);
+      box-shadow: 0 6px 15px rgba(13, 110, 253, 0.3);
+    }
+    
+    .form-control, .form-select {
+      border-radius: 10px;
+      padding: 10px 14px;
+      border: 1px solid var(--border-color);
+      background: var(--card-bg);
+      transition: all 0.3s ease;
+    }
+    
+    .form-control:hover, .form-select:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 3px 8px rgba(0,0,0,0.1);
+    }
+    
+    .form-control:focus, .form-select:focus {
+      border-color: #0d6efd;
+      box-shadow: 0 0 0 0.25rem rgba(13,110,253,0.25);
+    }
+    
+    .badge {
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-weight: 500;
+      font-size: 0.75rem;
+      transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+    
+    .badge:hover {
+      transform: scale(1.1);
+      box-shadow: 0 3px 6px rgba(0,0,0,0.1);
+    }
+    
+    .pulse-marker {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #dc3545;
+      position: relative;
+      border: 3px solid white;
+      box-shadow: 0 0 10px rgba(0,0,0,0.3);
+      animation: pulseMarker 2s infinite;
+    }
+    
+    @keyframes pulseMarker {
+      0% { transform: scale(0.8); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7); }
+      70% { transform: scale(1.2); box-shadow: 0 0 0 15px rgba(220, 53, 69, 0); }
+      100% { transform: scale(0.8); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
+    }
+    
+    /* GPS Marker Styles */
+    .gps-marker {
+      z-index: 1000;
+    }
+    
+    .geofence-alert {
+      z-index: 1001;
+    }
+    
+    .sensor-details-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    
+    .sensor-details-header .badge {
+      font-size: 0.9rem;
+      padding: 8px 14px;
+    }
+    
+    .detail-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 12px 0;
+      border-bottom: 1px solid rgba(0,0,0,0.05);
+    }
+    
+    .detail-label {
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+    
+    .detail-value {
+      font-weight: 600;
+    }
+    
+    .action-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 20px;
+    }
+    
+    .typewriter {
+      overflow: hidden;
+      border-right: .15em solid #0d6efd;
+      white-space: nowrap;
+      margin: 0 auto;
+      letter-spacing: .15em;
+      animation: 
+        typing 3.5s steps(40, end),
+        blink-caret .75s step-end infinite;
+    }
+    
+    @keyframes typing {
+      from { width: 0 }
+      to { width: 100% }
+    }
+    
+    @keyframes blink-caret {
+      from, to { border-color: transparent }
+      50% { border-color: #0d6efd; }
+    }
+    
+    @media (max-width: 768px) {
+      .sidebar {
+        position: absolute;
+        z-index: 1000;
+        left: 15px;
+        top: 90px;
+        width: calc(100% - 30px);
+        height: 60%;
+        border-radius: 16px;
+        box-shadow: 0 8px 30px rgba(0,0,0,0.15);
+        border: 1px solid var(--border-color);
+      }
+      
+      .mode-toggle {
+        margin-top: 12px;
+      }
+      
+      .map-container {
+        height: calc(100vh - 300px);
+        padding: 15px;
+      }
+      
+      .notification {
+        right: 15px;
+        left: 15px;
+        max-width: none;
+      }
+    }
+    
+    .location-search-container {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .location-search-input {
+      border-radius: 50px !important;
+      padding: 8px 16px;
+      border: 1px solid var(--border-color);
+      background: var(--card-bg);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      transition: all 0.3s ease;
+    }
+    
+    .location-search-input:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    }
+    
+    .location-search-btn {
+      border-radius: 50px !important;
+      padding: 8px 12px;
+      transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+    
+    .location-search-btn:hover {
+      transform: translateY(-2px) scale(1.05);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    }
+    
+    .refresh-location-btn {
+      border-radius: 50px !important;
+      padding: 8px 12px;
+      transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+    
+    .refresh-location-btn:hover {
+      transform: translateY(-2px) scale(1.05);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    }
+    
+    .dropdown-toggle {
+      transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+    
+    .dropdown-toggle:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1) !important;
+    }
+    
+    .dropdown-item {
+      transition: all 0.2s ease;
+      border-radius: 6px;
+      margin: 2px 8px;
+    }
+    
+    .dropdown-item:hover {
+      background-color: rgba(13, 110, 253, 0.1);
+      transform: translateX(3px);
+    }
+    
+    .list-group-item {
+      transition: all 0.3s ease;
+    }
+    
+    .list-group-item:hover {
+      transform: translateX(3px);
+    }
+    
+    .sensor-item .btn {
+      transition: all 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+    
+    .sensor-item .btn:hover {
+      transform: translateY(-2px) scale(1.05);
+      box-shadow: 0 3px 8px rgba(0,0,0,0.12);
+    }
+    
+    /* Additional hover animations for interactive elements */
+    .form-control:focus, .form-select:focus {
+      border-color: #0d6efd;
+      box-shadow: 0 0 0 0.25rem rgba(13,110,253,0.25);
+      transform: scale(1.01);
+    }
+    
+    .card-body {
+      transition: all 0.3s ease;
+    }
+    
+    .card-body:hover {
+      background-color: rgba(0,0,0,0.02);
+    }
+    
+    .sensor-list-container {
+      transition: all 0.3s ease;
+    }
+    
+    .sensor-list-container:hover {
+      background-color: rgba(0,0,0,0.01);
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <nav class="navbar navbar-expand-lg navbar-light bg-light">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="#">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2L15 8H9L12 2Z" fill="#ffc107"/>
+          <path d="M4 13L2 22H22L20 13H4Z" fill="#ffc107"/>
+        </svg>
+        <span class="typewriter">Forest Fire Detection System</span>
+      </a>
+      
+      <div class="d-flex align-items-center gap-3">
+        <!-- Mode Toggle -->
+        <div class="mode-toggle">
+          <div class="mode-btn active" id="modeMock">
+            <i class="bi bi-cpu"></i>Mock Data
+          </div>
+          <div class="mode-btn" id="modeLive">
+            <i class="bi bi-motherboard"></i>Arduino Live
+          </div>
+        </div>
+        
+        <!-- Theme Toggle -->
+      </div>
+      
+      <div class="d-flex align-items-center">
+        <!-- Connection Status -->
+        <div class="connection-status me-3">
+          <div id="statusDot" class="connection-dot disconnected"></div>
+          <span id="statusText" class="text-dark">Disconnected</span>
+        </div>
+        
+        <!-- Location Search -->
+        <div class="location-search-container me-3">
+          <input type="text" id="locationSearch" class="form-control location-search-input" placeholder="Search location...">
+          <button class="btn btn-outline-primary location-search-btn" type="button" id="searchLocationBtn">
+            <i class="bi bi-search"></i>
+          </button>
+        </div>
+        
+        <!-- Refresh Location Button -->
+        <button class="btn btn-outline-success refresh-location-btn me-3" type="button" id="refreshLocationBtn" title="Refresh Location">
+          <i class="bi bi-geo-alt"></i>
+        </button>
+        
+        <!-- Location Info -->
+        <div class="location-info">
+          <i class="bi bi-geo-alt"></i>
+          <span id="locationText">Bandipur National Park</span>
+        </div>
+        
+        <!-- Profile Dropdown -->
+        <div class="dropdown">
+          <button class="btn btn-outline-primary dropdown-toggle" type="button" id="profileDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+            <i class="bi bi-person-circle"></i>
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="profileDropdown">
+            <li><a class="dropdown-item" href="#"><i class="bi bi-person me-2"></i>Profile</a></li>
+            <li><a class="dropdown-item" href="#"><i class="bi bi-gear me-2"></i>Settings</a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item" href="#" id="signOutBtn"><i class="bi bi-box-arrow-right me-2"></i>Sign Out</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container-fluid">
+    <div class="row">
+      <!-- Sidebar -->
+      <div class="col-md-4 col-lg-3 sidebar">
+        <!-- System Alerts -->
+        <div id="systemAlert" class="alert alert-danger system-alert mb-4" style="display: none;">
+          <div class="d-flex align-items-center">
+            <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+            <span id="alertMessage" class="fw-medium"></span>
+          </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="card">
+          <div class="card-header d-flex align-items-center">
+            <i class="bi bi-sliders me-2"></i>
+            System Controls
+          </div>
+          <div class="card-body">
+            <div class="d-grid gap-3">
+              <button id="btnTestAlert" class="btn btn-warning">
+                <i class="bi bi-exclamation-triangle"></i>Test Fire Alert
+              </button>
+              <button id="btnStressTest" class="btn btn-outline-info">
+                <i class="bi bi-lightning-charge"></i>Stress Test
+              </button>
+              <button id="btnClearAlerts" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-clockwise"></i>Clear All Alerts
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Statistics -->
+        <div class="card stats-card">
+          <div class="card-header d-flex align-items-center">
+            <i class="bi bi-bar-chart me-2"></i>
+            System Status
+          </div>
+          <div class="card-body">
+            <div class="row text-center">
+              <div class="col-4">
+                <div class="stat-value text-primary" id="totalSensors">0</div>
+                <div class="stat-label">Total</div>
+              </div>
+              <div class="col-4">
+                <div class="stat-value text-success" id="normalSensors">0</div>
+                <div class="stat-label">Normal</div>
+              </div>
+              <div class="col-4">
+                <div class="stat-value text-danger" id="alertSensors">0</div>
+                <div class="stat-label">Alerts</div>
+              </div>
+            </div>
+            <div class="mt-3 text-center">
+              <small class="text-muted" id="lastUpdate">Last update: Never</small>
+            </div>
+          </div>
+        </div>
+
+        <!-- Search and Filter -->
+        <div class="card">
+          <div class="card-header d-flex align-items-center">
+            <i class="bi bi-funnel me-2"></i>
+            Filter Sensors
+          </div>
+          <div class="card-body">
+            <div class="mb-3">
+              <input type="text" id="search" class="form-control" placeholder="Search sensors...">
+            </div>
+            <select id="filter" class="form-select">
+              <option value="all">All Sensors</option>
+              <option value="ok">Normal Only</option>
+              <option value="smoke">Smoke Alerts</option>
+              <option value="fire">Fire Alerts</option>
+              <option value="disconnected">Disconnected</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Sensor List -->
+        <div class="card">
+          <div class="card-header d-flex align-items-center">
+            <i class="bi bi-reception-4 me-2"></i>
+            Sensor Network
+          </div>
+          <div class="card-body">
+            <div class="sensor-list-container">
+              <ul id="sensorList" class="list-group list-group-flush">
+                <!-- Sensors will be populated here -->
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sensor Details -->
+        <div id="details" class="card" style="display: none;">
+          <div class="card-header d-flex align-items-center">
+            <i class="bi bi-info-circle me-2"></i>
+            Sensor Details
+          </div>
+          <div class="card-body">
+            <!-- Details will be populated here -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Map -->
+      <div class="col-md-8 col-lg-9 p-0">
+        <div class="map-container">
+          <div id="map"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Bootstrap Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+
+  <script>
+    // Configuration
+    const WS_SERVER = 'ws://localhost:8080';
+    const BANDIPUR_BOUNDS = {
+      north: 11.85, 
+      south: 11.50, 
+      west: 76.40, 
+      east: 76.85
+    };
+    const BANDIPUR_CENTER = [11.6667, 76.6333];
+
+    // Application state
+    let sensors = [];
+    let ws = null;
+    let currentMode = 'mock';
+    let map = null;
+    let connectionRetries = 0;
+    const MAX_RETRIES = 5;
+    let gpsMarker = null; // GPS marker for Arduino device
+    let geofencePolygon = null; // Geofence boundary
+    let locationLog = []; // Store location history
+    let userLocationMarker = null; // Marker for user's current location
+
+    // Initialize map centered on Bandipur
+    function initializeMap() {
+      map = L.map('map').setView(BANDIPUR_CENTER, 12);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+      }).addTo(map);
+
+      // Add Bandipur boundary rectangle (geofence)
+      geofencePolygon = L.rectangle([
+        [BANDIPUR_BOUNDS.south, BANDIPUR_BOUNDS.west],
+        [BANDIPUR_BOUNDS.north, BANDIPUR_BOUNDS.east]
+      ], {
+        color: "#ff7800",
+        weight: 2,
+        fillOpacity: 0.1
+      }).addTo(map).bindPopup("Bandipur National Park - Geofence Boundary");
+
+      // Generate initial mock sensors
+      generateMockSensors();
+      renderSensors();
+      rebuildList();
+    }
+
+    const markerMap = new Map();
+
+    // Generate 25 mock sensors only within Bandipur
+    function generateMockSensors() {
+      const mockSensors = [];
+      const sensorNames = [
+        'Mule Hole Watchtower', 'Gopalaswamy Betta', 'Himavad Gopalaswamy', 
+        'Moyar River', 'Nugu River', 'Kakanhalli Range', 'Moleyur Checkpost',
+        'Gundre Valley', 'Kallalla Hills', 'Bilikere Lake', 'Chamarajanagar Border',
+        'Begur Forest Camp', 'Hulikal Meadows', 'Mulekere Waterhole', 'Sunkadakatte Tower',
+        'Hadinbal Grasslands', 'Kekkanalla Valley', 'Bandipur Safari Route', 
+        'Hunsur Division', 'Gopalaswamy Hills', 'Mepadi Corridor', 'Kekkula Basin',
+        'Bavali Stream', 'Kakanakote Range', 'Mulemane Hills'
+      ];
+
+      for (let i = 1; i <= 25; i++) {
+        const lat = BANDIPUR_BOUNDS.south + Math.random() * (BANDIPUR_BOUNDS.north - BANDIPUR_BOUNDS.south);
+        const lon = BANDIPUR_BOUNDS.west + Math.random() * (BANDIPUR_BOUNDS.east - BANDIPUR_BOUNDS.west);
+        const name = sensorNames[i - 1] || `Bandipur Sensor ${i}`;
+
+        mockSensors.push({
+          id: `BP${String(i).padStart(2, '0')}`,
+          name: name,
+          lat: lat,
+          lon: lon,
+          status: 'ok',
+          temp: 25 + Math.floor(Math.random() * 8),
+          smoke: 1 + Math.floor(Math.random() * 10),
+          last: Date.now() - Math.floor(Math.random() * 3600000),
+          type: 'mock',
+          battery: 80 + Math.floor(Math.random() * 20)
+        });
+      }
+      return mockSensors;
+    }
+
+    // Clear all sensors and markers
+    function clearAllSensors() {
+      sensors = [];
+      markerMap.forEach(marker => map.removeLayer(marker));
+      markerMap.clear();
+      
+      // Clear GPS marker if it exists
+      if (gpsMarker) {
+        map.removeLayer(gpsMarker);
+        gpsMarker = null;
+      }
+      
+      // Clear location log
+      locationLog = [];
+      
+      rebuildList();
+    }
+
+    // Create marker for sensor
+    function createMarker(sensor) {
+      if (sensor.status === 'fire') {
+        const icon = L.divIcon({
+          className: 'fire-marker',
+          html: '<div class="pulse-marker"></div>',
+          iconSize: [20, 20],
+          iconAnchor: [10, 10]
+        });
+        return L.marker([sensor.lat, sensor.lon], { icon, zIndexOffset: 1000 });
+      }
+
+      const color = sensor.status === 'ok' ? '#198754' : '#ffc107';
+      return L.circleMarker([sensor.lat, sensor.lon], {
+        radius: sensor.type === 'arduino' ? 12 : 8,
+        fillColor: color,
+        color: '#fff',
+        weight: 2,
+        fillOpacity: 0.8
+      });
+    }
+
+    // Render sensors on map
+    function renderSensors() {
+      sensors.forEach(sensor => {
+        if (markerMap.has(sensor.id)) {
+          const marker = markerMap.get(sensor.id);
+          marker.setLatLng([sensor.lat, sensor.lon]);
+          
+          if (marker.setStyle) {
+            const color = sensor.status === 'ok' ? '#198754' : '#ffc107';
+            marker.setStyle({ 
+              fillColor: color,
+              radius: sensor.type === 'arduino' ? 12 : 8
+            });
+          }
+        } else {
+          const marker = createMarker(sensor).addTo(map);
+          const sensorType = sensor.type === 'arduino' ? 'Arduino' : 'Bandipur';
+          const statusText = sensor.status === 'disconnected' ? 'DISCONNECTED' : sensor.status.toUpperCase();
+          
+          marker.bindPopup(`
+            <div class="fw-bold">${sensor.id}</div>
+            <div class="text-muted">${sensor.name}</div>
+            <small class="text-info">${sensorType} Sensor</small>
+            <div class="mt-2">
+              <span class="badge bg-${sensor.status === 'ok' ? 'success' : sensor.status === 'smoke' ? 'warning' : sensor.status === 'fire' ? 'danger' : 'secondary'}">
+                ${statusText}
+              </span>
+            </div>
+            <div class="mt-1">Temp: ${sensor.temp}°C</div>
+            <div>Smoke: ${sensor.smoke} PPM</div>
+            ${sensor.battery ? `<div>Battery: ${sensor.battery}%</div>` : ''}
+          `);
+          marker.on('click', () => showDetails(sensor));
+          markerMap.set(sensor.id, marker);
+        }
+
+        // Auto-open popup for fire alerts
+        if (sensor.status === 'fire') {
+          const marker = markerMap.get(sensor.id);
+          marker.openPopup();
+          map.setView([sensor.lat, sensor.lon], 14);
+        }
+      });
+    }
+
+    // Rebuild sensor list
+    function rebuildList() {
+      const list = document.getElementById('sensorList');
+      
+      if (sensors.length === 0) {
+        list.innerHTML = `
+          <div class="text-center py-5 text-muted">
+            <i class="bi bi-wifi-off fs-1 mb-3 d-block"></i>
+            <div class="fs-5 fw-medium">No sensors connected</div>
+            <small>${currentMode === 'mock' ? 'Mock data will load automatically' : 'Waiting for Arduino data...'}</small>
+          </div>
+        `;
+        updateStats();
+        return;
+      }
+
+      list.innerHTML = '';
+
+      const searchTerm = document.getElementById('search').value.toLowerCase();
+      const filterStatus = document.getElementById('filter').value;
+
+      const filteredSensors = sensors.filter(sensor => {
+        const matchesSearch = sensor.id.toLowerCase().includes(searchTerm) || 
+                             sensor.name.toLowerCase().includes(searchTerm);
+        const matchesFilter = filterStatus === 'all' || sensor.status === filterStatus;
+        return matchesSearch && matchesFilter;
+      });
+
+      filteredSensors.forEach(sensor => {
+        const li = document.createElement('li');
+        const isDisconnected = sensor.status === 'disconnected';
+        li.className = `sensor-item ${isDisconnected ? 'disconnected' : sensor.status}`;
+        const sensorType = sensor.type === 'arduino' ? 'Arduino' : 'Bandipur';
+        const statusText = isDisconnected ? 'DISCONNECTED' : sensor.status.toUpperCase();
+        
+        li.innerHTML = `
+          <div class="d-flex justify-content-between align-items-start">
+            <div class="flex-grow-1">
+              <div class="fw-bold">${sensor.id}</div>
+              <div class="text-muted small mb-2">${sensor.name}</div>
+              <div class="d-flex gap-2 mb-2">
+                <span class="badge bg-${sensor.status === 'ok' ? 'success' : sensor.status === 'smoke' ? 'warning' : sensor.status === 'fire' ? 'danger' : 'secondary'}">
+                  <span class="status-dot status-${sensor.status}"></span>
+                  ${statusText}
+                </span>
+                <span class="badge bg-info">${sensorType}</span>
+              </div>
+              <div class="small text-muted d-flex flex-wrap gap-2">
+                <span><i class="bi bi-thermometer"></i> ${sensor.temp}°C</span>
+                <span><i class="bi bi-cloud"></i> ${sensor.smoke} PPM</span>
+                ${sensor.battery ? `<span><i class="bi bi-battery"></i> ${sensor.battery}%</span>` : ''}
+              </div>
+              <div class="small text-muted mt-1">
+                <i class="bi bi-clock"></i> ${new Date(sensor.last).toLocaleTimeString()}
+              </div>
+            </div>
+            <button class="btn btn-sm btn-outline-primary" onclick="focusOnSensor('${sensor.id}')">
+              <i class="bi bi-geo-alt"></i>
+            </button>
+          </div>
+        `;
+        li.addEventListener('click', (e) => {
+          if (!e.target.closest('button')) {
+            showDetails(sensor);
+          }
+        });
+        list.appendChild(li);
+      });
+
+      updateStats();
+    }
+
+    // Focus on sensor on map
+    function focusOnSensor(sensorId) {
+      const sensor = sensors.find(s => s.id === sensorId);
+      if (sensor) {
+        map.setView([sensor.lat, sensor.lon], 14);
+        const marker = markerMap.get(sensorId);
+        if (marker) marker.openPopup();
+      }
+    }
+
+    // Update statistics
+    function updateStats() {
+      const total = sensors.length;
+      const normal = sensors.filter(s => s.status === 'ok').length;
+      const alerts = sensors.filter(s => s.status === 'fire' || s.status === 'smoke').length;
+      const disconnected = sensors.filter(s => s.status === 'disconnected').length;
+
+      document.getElementById('totalSensors').textContent = total;
+      document.getElementById('normalSensors').textContent = normal;
+      document.getElementById('alertSensors').textContent = alerts;
+      document.getElementById('lastUpdate').textContent = `Last update: ${new Date().toLocaleTimeString()}`;
+
+      // Show disconnected count in header if any
+      if (disconnected > 0 && currentMode === 'live') {
+        document.getElementById('statusText').textContent = `Live Mode - ${disconnected} Disconnected`;
+      }
+    }
+
+    // Show sensor details
+    function showDetails(sensor) {
+      const details = document.getElementById('details');
+      details.style.display = 'block';
+      
+      const statusClass = sensor.status === 'ok' ? 'success' : sensor.status === 'smoke' ? 'warning' : sensor.status === 'fire' ? 'danger' : 'secondary';
+      const sensorType = sensor.type === 'arduino' ? 'Arduino' : 'Bandipur';
+      const statusText = sensor.status === 'disconnected' ? 'DISCONNECTED' : sensor.status.toUpperCase();
+      
+      // Build location history section if available
+      let locationHistorySection = '';
+      if (locationLog.length > 0 && sensor.type === 'arduino') {
+        locationHistorySection = `
+        <div class="detail-row">
+          <span class="detail-label">Location History:</span>
+          <span class="detail-value">${locationLog.length} entries</span>
+        </div>
+        `;
+      }
+      
+      details.querySelector('.card-body').innerHTML = `
+        <div class="sensor-details-header">
+          <h5 class="mb-0">${sensor.id} - ${sensor.name}</h5>
+          <span class="badge bg-${statusClass}">${statusText}</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Sensor Type:</span>
+          <span class="detail-value">${sensorType} Sensor</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Status:</span>
+          <span class="detail-value">${statusText}</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Temperature:</span>
+          <span class="detail-value">${sensor.temp}°C</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Smoke Level:</span>
+          <span class="detail-value">${sensor.smoke} PPM</span>
+        </div>
+        ${sensor.battery ? `
+        <div class="detail-row">
+          <span class="detail-label">Battery:</span>
+          <span class="detail-value">${sensor.battery}%</span>
+        </div>
+        ` : ''}
+        ${locationHistorySection}
+        <div class="detail-row">
+          <span class="detail-label">Last Update:</span>
+          <span class="detail-value">${new Date(sensor.last).toLocaleString()}</span>
+        </div>
+        <div class="action-buttons">
+          <button class="btn btn-outline-success" onclick="acknowledgeAlert('${sensor.id}')">
+            <i class="bi bi-check-circle"></i>Acknowledge
+          </button>
+          <button class="btn btn-danger" onclick="dispatchTeam('${sensor.id}')">
+            <i class="bi bi-send"></i>Dispatch Team
+          </button>
+        </div>
+      `;
+    }
+
+    // Switch to Mock Data Mode
+    function switchToMockMode() {
+      if (currentMode === 'mock') return;
+      
+      // Disconnect from server if connected
+      if (ws) {
+        ws.close();
+        ws = null;
+      }
+      
+      currentMode = 'mock';
+      connectionRetries = 0;
+      updateModeIndicator();
+      updateConnectionStatus('disconnected', 'Mock Mode');
+      hideSystemAlert();
+      
+      // Clear existing sensors and load mock data
+      clearAllSensors();
+      sensors = generateMockSensors();
+      renderSensors();
+      rebuildList();
+      
+      showNotification('Switched to Mock Data Mode - Bandipur National Park', 'info');
+    }
+
+    // Switch to Live Mode
+    function switchToLiveMode() {
+      if (currentMode === 'live') return;
+      
+      currentMode = 'live';
+      updateModeIndicator();
+      updateConnectionStatus('connecting', 'Connecting to Arduino...');
+      hideSystemAlert();
+      
+      // Clear existing sensors
+      clearAllSensors();
+      
+      // Connect to WebSocket server
+      connectToServer();
+    }
+
+    // Connect to WebSocket server with retry logic
+    function connectToServer() {
+      if (currentMode !== 'live') return;
+
+      try {
+        updateConnectionStatus('connecting', `Connecting... (Attempt ${connectionRetries + 1}/${MAX_RETRIES})`);
+        
+        ws = new WebSocket(WS_SERVER);
+        
+        ws.onopen = () => {
+          connectionRetries = 0;
+          updateConnectionStatus('connected', 'Arduino Connected');
+          hideSystemAlert();
+          showNotification('Successfully connected to Arduino server', 'success');
+        };
+        
+        ws.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            handleArduinoData(data);
+          } catch (error) {
+            console.error('Error parsing WebSocket message:', error);
+            showSystemAlert('Error processing Arduino data');
+          }
+        };
+        
+        ws.onclose = (event) => {
+          if (currentMode === 'live') {
+            connectionRetries++;
+            if (connectionRetries < MAX_RETRIES) {
+              updateConnectionStatus('connecting', `Reconnecting... (${connectionRetries}/${MAX_RETRIES})`);
+              showSystemAlert(`Arduino connection lost. Reconnecting in 3 seconds... (Attempt ${connectionRetries}/${MAX_RETRIES})`);
+              setTimeout(connectToServer, 3000);
+            } else {
+              updateConnectionStatus('error', 'Connection Failed');
+              showSystemAlert('Failed to connect to Arduino after multiple attempts. Check if server is running and Arduino is connected.');
+            }
+          }
+        };
+        
+        ws.onerror = (error) => {
+          console.error('WebSocket error:', error);
+          if (currentMode === 'live') {
+            showSystemAlert('WebSocket connection error. Check if server is running on port 8080.');
+          }
+        };
+        
+      } catch (error) {
+        console.error('Connection error:', error);
+        showSystemAlert('Failed to establish WebSocket connection');
+      }
+    }
+
+    // Handle incoming Arduino data
+    function handleArduinoData(data) {
+      // Only process data in live mode
+      if (currentMode !== 'live') return;
+
+      const index = sensors.findIndex(s => s.id === data.sensorId);
+      
+      if (index !== -1) {
+        // Update existing Arduino sensor
+        const oldStatus = sensors[index].status;
+        sensors[index] = { 
+          ...sensors[index], 
+          ...data, 
+          last: Date.now(),
+          type: 'arduino'
+        };
+        
+        // Trigger alerts for status changes
+        if (data.status === 'fire' && oldStatus !== 'fire') {
+          triggerFireAlert(sensors[index]);
+        } else if (data.status === 'smoke' && oldStatus !== 'smoke') {
+          triggerSmokeAlert(sensors[index]);
+        }
+      } else {
+        // Add new Arduino sensor
+        const newSensor = {
+          id: data.sensorId,
+          name: data.name || `Arduino Sensor ${data.sensorId}`,
+          lat: data.latitude || BANDIPUR_CENTER[0] + (Math.random() - 0.5) * 0.02,
+          lon: data.longitude || BANDIPUR_CENTER[1] + (Math.random() - 0.5) * 0.02,
+          status: data.status || 'ok',
+          temp: data.temperature || 25,
+          smoke: data.smokeLevel || 5,
+          battery: data.battery || 100,
+          last: Date.now(),
+          type: 'arduino'
+        };
+        
+        // Ensure sensor is within Bandipur bounds
+        newSensor.lat = Math.max(BANDIPUR_BOUNDS.south, Math.min(BANDIPUR_BOUNDS.north, newSensor.lat));
+        newSensor.lon = Math.max(BANDIPUR_BOUNDS.west, Math.min(BANDIPUR_BOUNDS.east, newSensor.lon));
+        
+        sensors.push(newSensor);
+        
+        if (data.status === 'fire') {
+          triggerFireAlert(newSensor);
+        } else if (data.status === 'smoke') {
+          triggerSmokeAlert(newSensor);
+        }
+      }
+      
+      // Handle GPS data if present
+      if (data.latitude && data.longitude) {
+        updateGPSMarker(data.latitude, data.longitude, data.sensorId);
+        checkGeofence(data.latitude, data.longitude, data.sensorId);
+        logLocation(data.latitude, data.longitude, data.timestamp, data.sensorId);
+      }
+      
+      renderSensors();
+      rebuildList();
+    }
+
+    // Update GPS marker position
+    function updateGPSMarker(lat, lon, sensorId) {
+      // Remove existing GPS marker if it exists
+      if (gpsMarker) {
+        map.removeLayer(gpsMarker);
+      }
+      
+      // Create new GPS marker with special icon
+      const gpsIcon = L.divIcon({
+        className: 'gps-marker',
+        html: '<div style="background: #3b82f6; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 10px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center;"><i class="bi bi-geo-alt" style="color: white; font-size: 12px;"></i></div>',
+        iconSize: [20, 20],
+        iconAnchor: [10, 10]
+      });
+      
+      gpsMarker = L.marker([lat, lon], { icon: gpsIcon }).addTo(map);
+      gpsMarker.bindPopup(`
+        <div class="fw-bold">Arduino Device</div>
+        <div>Sensor ID: ${sensorId}</div>
+        <div>Lat: ${lat.toFixed(6)}</div>
+        <div>Lon: ${lon.toFixed(6)}</div>
+      `);
+    }
+
+    // Check if device is within geofence
+    function checkGeofence(lat, lon, sensorId) {
+      // Check if coordinates are within Bandipur bounds
+      const isWithinBounds = (
+        lat >= BANDIPUR_BOUNDS.south && 
+        lat <= BANDIPUR_BOUNDS.north && 
+        lon >= BANDIPUR_BOUNDS.west && 
+        lon <= BANDIPUR_BOUNDS.east
+      );
+      
+      if (!isWithinBounds) {
+        // Trigger geofence alert
+        triggerGeofenceAlert(sensorId, lat, lon);
+      }
+    }
+
+    // Log location to history
+    function logLocation(lat, lon, timestamp, sensorId) {
+      const locationEntry = {
+        sensorId: sensorId,
+        latitude: lat,
+        longitude: lon,
+        timestamp: timestamp || Date.now()
+      };
+      
+      locationLog.push(locationEntry);
+      
+      // Keep only last 100 entries to prevent memory issues
+      if (locationLog.length > 100) {
+        locationLog.shift();
+      }
+      
+      console.log(`Location logged: ${lat}, ${lon} at ${new Date(timestamp || Date.now())}`);
+    }
+
+    // Trigger geofence alert
+    function triggerGeofenceAlert(sensorId, lat, lon) {
+      playAlertSound();
+      showNotification(`🚨 GEOFENCE BREACH! Device ${sensorId} moved outside Bandipur boundary`, 'danger');
+      
+      // Add visual indicator on map
+      const alertIcon = L.divIcon({
+        className: 'geofence-alert',
+        html: '<div style="background: #dc3545; width: 30px; height: 30px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 15px rgba(220, 53, 69, 0.7); animation: pulse 1.5s infinite;"></div>',
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+      });
+      
+      const alertMarker = L.marker([lat, lon], { icon: alertIcon }).addTo(map);
+      alertMarker.bindPopup(`
+        <div class="fw-bold text-danger">GEOFENCE BREACH!</div>
+        <div>Sensor ID: ${sensorId}</div>
+        <div>Lat: ${lat.toFixed(6)}</div>
+        <div>Lon: ${lon.toFixed(6)}</div>
+        <div class="text-danger">Device outside Bandipur boundary</div>
+      `);
+      
+      // Auto-remove alert marker after 10 seconds
+      setTimeout(() => {
+        if (map.hasLayer(alertMarker)) {
+          map.removeLayer(alertMarker);
+        }
+      }, 10000);
+    }
+
+    // Mock data simulation (only runs in mock mode)
+    function simulateMockData() {
+      if (currentMode !== 'mock') return;
+
+      sensors = sensors.map(sensor => {
+        const random = Math.random();
+        
+        if (random < 0.015) { // 1.5% chance of fire
+          return { ...sensor, status: 'fire', temp: 65 + Math.random() * 20, smoke: 150 + Math.random() * 100, last: Date.now() };
+        } else if (random < 0.04) { // 2.5% chance of smoke
+          return { ...sensor, status: 'smoke', temp: 35 + Math.random() * 10, smoke: 50 + Math.random() * 50, last: Date.now() };
+        } else if (random < 0.08) { // 4% chance of returning to normal
+          return { ...sensor, status: 'ok', temp: 25 + Math.random() * 8, smoke: 1 + Math.random() * 10, last: Date.now() };
+        }
+        
+        return sensor;
+      });
+
+      renderSensors();
+      rebuildList();
+    }
+
+    // Stress test function
+    function runStressTest() {
+      if (currentMode !== 'mock') {
+        showNotification('Stress test only available in Mock Data mode', 'warning');
+        return;
+      }
+
+      showNotification('Starting stress test...', 'info');
+      
+      // Simulate multiple rapid fire alerts
+      let fireCount = 0;
+      const stressInterval = setInterval(() => {
+        if (fireCount >= 10) {
+          clearInterval(stressInterval);
+          showNotification('Stress test completed', 'success');
+          return;
+        }
+
+        const randomSensor = sensors[Math.floor(Math.random() * sensors.length)];
+        const testData = {
+          sensorId: randomSensor.id,
+          status: 'fire',
+          temp: 70 + Math.random() * 20,
+          smoke: 200 + Math.random() * 100,
+          last: Date.now()
+        };
+        
+        // Use the mock data handler to simulate real updates
+        sensors = sensors.map(s => s.id === randomSensor.id ? { ...s, ...testData } : s);
+        renderSensors();
+        rebuildList();
+        
+        if (fireCount === 0) triggerFireAlert(randomSensor);
+        fireCount++;
+      }, 1000);
+    }
+
+    // Test fire alert
+    function testFireAlert() {
+      if (sensors.length === 0) {
+        showNotification('No sensors available to test', 'warning');
+        return;
+      }
+
+      const randomSensor = sensors[Math.floor(Math.random() * sensors.length)];
+      const testData = {
+        sensorId: randomSensor.id,
+        status: 'fire',
+        temp: 75,
+        smoke: 200,
+        last: Date.now()
+      };
+      
+      if (currentMode === 'mock') {
+        sensors = sensors.map(s => s.id === randomSensor.id ? { ...s, ...testData } : s);
+        renderSensors();
+        rebuildList();
+      }
+      
+      triggerFireAlert(randomSensor);
+      showNotification(`Test fire alert: ${randomSensor.id}`, 'warning');
+    }
+
+    // Clear all alerts
+    function clearAllAlerts() {
+      let cleared = 0;
+      sensors.forEach(sensor => {
+        if (sensor.status === 'fire' || sensor.status === 'smoke') {
+          sensor.status = 'ok';
+          sensor.temp = 25 + Math.random() * 8;
+          sensor.smoke = 1 + Math.random() * 10;
+          cleared++;
+        }
+      });
+      renderSensors();
+      rebuildList();
+      showNotification(`Cleared ${cleared} alerts`, 'success');
+    }
+
+    // Alert handlers
+    function triggerFireAlert(sensor) {
+      playAlertSound();
+      showNotification(`🚨 FIRE DETECTED at ${sensor.name} (${sensor.id})`, 'danger');
+      
+      if (Notification.permission === 'granted') {
+        new Notification('Forest Fire Alert!', {
+          body: `Sensor ${sensor.id} detected fire at ${sensor.name}`,
+          icon: '/fire-icon.png'
+        });
+      }
+    }
+
+    function triggerSmokeAlert(sensor) {
+      showNotification(`⚠️ Smoke detected at ${sensor.name} (${sensor.id})`, 'warning');
+    }
+
+    function acknowledgeAlert(sensorId) {
+      showNotification(`Alert acknowledged for ${sensorId}`, 'success');
+    }
+
+    function dispatchTeam(sensorId) {
+      showNotification(`Emergency team dispatched to ${sensorId}`, 'info');
+    }
+
+    // System alert functions
+    function showSystemAlert(message) {
+      const alert = document.getElementById('systemAlert');
+      const messageEl = document.getElementById('alertMessage');
+      messageEl.textContent = message;
+      alert.style.display = 'block';
+    }
+
+    function hideSystemAlert() {
+      const alert = document.getElementById('systemAlert');
+      alert.style.display = 'none';
+    }
+
+    // Utility functions
+    function playAlertSound() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        
+        osc.type = 'sawtooth';
+        osc.frequency.value = 800;
+        gain.gain.value = 0.1;
+        
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+        osc.stop(ctx.currentTime + 0.5);
+      } catch (e) {
+        console.warn('Audio not supported');
+      }
+    }
+
+    function showNotification(message, type = 'info') {
+      // Remove existing notifications
+      document.querySelectorAll('.notification').forEach(el => el.remove());
+      
+      const notification = document.createElement('div');
+      notification.className = `alert alert-${type} alert-dismissible fade show notification`;
+      notification.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      `;
+      document.body.appendChild(notification);
+      
+      // Auto-remove after 5 seconds
+      setTimeout(() => {
+        if (notification.parentElement) {
+          const bsAlert = new bootstrap.Alert(notification);
+          bsAlert.close();
+        }
+      }, 5000);
+    }
+
+    function updateConnectionStatus(status, text) {
+      const dot = document.getElementById('statusDot');
+      const textEl = document.getElementById('statusText');
+      
+      dot.className = `connection-dot ${status}`;
+      textEl.textContent = text;
+      
+      textEl.className = 'text-dark';
+    }
+
+    function updateModeIndicator() {
+      const mockBtn = document.getElementById('modeMock');
+      const liveBtn = document.getElementById('modeLive');
+      
+      if (currentMode === 'mock') {
+        mockBtn.classList.add('active');
+        liveBtn.classList.remove('active');
+      } else {
+        mockBtn.classList.remove('active');
+        liveBtn.classList.add('active');
+      }
+    }
+
+    function requestNotificationPermission() {
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+    }
+
+    // Initialize application
+    document.addEventListener('DOMContentLoaded', () => {
+      requestNotificationPermission();
+      
+      // Initialize map centered on Bandipur
+      initializeMap();
+      
+      // Try to get user's current location
+      getCurrentLocation();
+      
+      // Event listeners
+      document.getElementById('search').addEventListener('input', rebuildList);
+      document.getElementById('filter').addEventListener('change', rebuildList);
+      document.getElementById('modeMock').addEventListener('click', switchToMockMode);
+      document.getElementById('modeLive').addEventListener('click', switchToLiveMode);
+      document.getElementById('btnTestAlert').addEventListener('click', testFireAlert);
+      document.getElementById('btnStressTest').addEventListener('click', runStressTest);
+      document.getElementById('btnClearAlerts').addEventListener('click', clearAllAlerts);
+      document.getElementById('signOutBtn').addEventListener('click', (e) => {
+        e.preventDefault();
+        showNotification('Sign out functionality would be implemented here', 'info');
+      });
+      
+      // Location search event listeners
+      document.getElementById('searchLocationBtn').addEventListener('click', searchLocation);
+      document.getElementById('locationSearch').addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+          searchLocation();
+        }
+      });
+      
+      // Refresh location button
+      document.getElementById('refreshLocationBtn').addEventListener('click', getCurrentLocation);
+      
+      // Start mock data simulation (only affects mock mode)
+      setInterval(simulateMockData, 5000);
+    });
+
+    // Get current location of the user's device
+    function getCurrentLocation() {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            const lat = position.coords.latitude;
+            const lon = position.coords.longitude;
+            
+            // Remove existing user location marker if it exists
+            if (userLocationMarker) {
+              map.removeLayer(userLocationMarker);
+            }
+            
+            // Add a marker for user's location
+            userLocationMarker = L.marker([lat, lon], {
+              title: 'Your Location'
+            }).addTo(map);
+            
+            userLocationMarker.bindPopup('<b>Your Current Location</b>').openPopup();
+            
+            // Update map to user's location
+            map.setView([lat, lon], 13);
+            
+            // Update location text
+            document.getElementById('locationText').textContent = `Your Location (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
+            
+            showNotification('Located your device successfully', 'success');
+          },
+          (error) => {
+            console.log('Geolocation error:', error);
+            // Fall back to Bandipur center if geolocation fails
+            map.setView(BANDIPUR_CENTER, 12);
+            showNotification('Could not locate your device. Showing Bandipur area.', 'warning');
+          },
+          {
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 300000
+          }
+        );
+      } else {
+        // Browser doesn't support geolocation
+        map.setView(BANDIPUR_CENTER, 12);
+        showNotification('Geolocation is not supported by your browser. Showing Bandipur area.', 'warning');
+      }
+    }
+    
+    // Location search function
+    function searchLocation() {
+      const searchTerm = document.getElementById('locationSearch').value.trim();
+      
+      if (!searchTerm) {
+        showNotification('Please enter a location to search', 'warning');
+        return;
+      }
+      
+      // For demonstration, we'll use a simple geocoding approach
+      // In a real application, you would use a geocoding service like Nominatim or Google Maps API
+      searchLocationMock(searchTerm);
+    }
+    
+    // Mock location search function (in a real app, this would call a geocoding API)
+    function searchLocationMock(searchTerm) {
+      // Predefined locations in and around Bandipur for demonstration
+      const locations = {
+        'bandipur': { lat: 11.6667, lon: 76.6333, name: 'Bandipur National Park' },
+        'mysore': { lat: 12.2958, lon: 76.6394, name: 'Mysore' },
+        'bengaluru': { lat: 12.9716, lon: 77.5946, name: 'Bengaluru' },
+        'chamarajanagar': { lat: 11.9300, lon: 76.9400, name: 'Chamarajanagar' },
+        'gundlupet': { lat: 11.7700, lon: 76.6200, name: 'Gundlupet' },
+        'kollegal': { lat: 12.1800, lon: 77.1000, name: 'Kollegal' },
+        'sathyamangalam': { lat: 11.5000, lon: 77.2300, name: 'Sathyamangalam' },
+        'wayanad': { lat: 11.6800, lon: 76.1300, name: 'Wayanad' },
+        'nagarhole': { lat: 12.0000, lon: 76.2000, name: 'Nagarhole National Park' },
+        'mudumalai': { lat: 11.6500, lon: 76.4800, name: 'Mudumalai National Park' }
+      };
+      
+      const normalizedTerm = searchTerm.toLowerCase();
+      let foundLocation = null;
+      
+      // Exact match first
+      if (locations[normalizedTerm]) {
+        foundLocation = locations[normalizedTerm];
+      } else {
+        // Partial match
+        for (const [key, location] of Object.entries(locations)) {
+          if (key.includes(normalizedTerm) || location.name.toLowerCase().includes(normalizedTerm)) {
+            foundLocation = location;
+            break;
+          }
+        }
+      }
+      
+      if (foundLocation) {
+        // Pan map to the location
+        map.setView([foundLocation.lat, foundLocation.lon], 12);
+        
+        // Add a temporary marker
+        const searchMarker = L.marker([foundLocation.lat, foundLocation.lon]).addTo(map);
+        searchMarker.bindPopup(`<b>${foundLocation.name}</b><br>Search result`).openPopup();
+        
+        // Remove marker after 5 seconds
+        setTimeout(() => {
+          if (map.hasLayer(searchMarker)) {
+            map.removeLayer(searchMarker);
+          }
+        }, 5000);
+        
+        showNotification(`Found location: ${foundLocation.name}`, 'success');
+      } else {
+        showNotification(`Location not found: ${searchTerm}`, 'warning');
+      }
+    }
+    
+    // Focus on a specific sensor
+    function focusOnSensor(sensorId) {
+      const sensor = sensors.find(s => s.id === sensorId);
+      if (sensor) {
+        map.setView([sensor.lat, sensor.lon], 15);
+        const marker = markerMap.get(sensorId);
+        if (marker) {
+          marker.openPopup();
+        }
+      }
+    }
+    
+    // Make functions globally available
+    window.acknowledgeAlert = acknowledgeAlert;
+    window.dispatchTeam = dispatchTeam;
+    window.focusOnSensor = focusOnSensor;
+  </script>
+</body>
+</html>
